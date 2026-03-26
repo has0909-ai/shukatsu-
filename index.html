@@ -1,0 +1,62 @@
+export async function onRequestPost(context) {
+  const apiKey = context.env.ANTHROPIC_API_KEY;
+
+  if (!apiKey) {
+    return new Response(
+      JSON.stringify({ error: "APIキーが設定されていません（環境変数 ANTHROPIC_API_KEY）" }),
+      { status: 500, headers: { "Content-Type": "application/json" } }
+    );
+  }
+
+  let prompt;
+  try {
+    const body = await context.request.json();
+    prompt = body.prompt;
+  } catch {
+    return new Response(
+      JSON.stringify({ error: "リクエストの形式が正しくありません" }),
+      { status: 400, headers: { "Content-Type": "application/json" } }
+    );
+  }
+
+  if (!prompt) {
+    return new Response(
+      JSON.stringify({ error: "promptが空です" }),
+      { status: 400, headers: { "Content-Type": "application/json" } }
+    );
+  }
+
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "anthropic-version": "2023-06-01",
+      "x-api-key": apiKey,
+    },
+    body: JSON.stringify({
+      model: "claude-haiku-4-5-20251001",
+      max_tokens: 1200,
+      messages: [{ role: "user", content: prompt }],
+    }),
+  });
+
+  const data = await res.json();
+
+  if (!res.ok) {
+    return new Response(
+      JSON.stringify({ error: data.error?.message || "Anthropic APIエラー" }),
+      { status: res.status, headers: { "Content-Type": "application/json" } }
+    );
+  }
+
+  const text = data.content
+    ?.filter((b) => b.type === "text")
+    .map((b) => b.text)
+    .join("\n")
+    .trim();
+
+  return new Response(
+    JSON.stringify({ text }),
+    { status: 200, headers: { "Content-Type": "application/json" } }
+  );
+}
